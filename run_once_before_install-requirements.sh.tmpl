@@ -100,7 +100,7 @@ packages=(
     sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
     # cargo install eza
     # Download the Microsoft RedHat repository package
-    curl -sSL -O https://packages.microsoft.com/config/rhel/10/packages-microsoft-prod.rpm
+    curl -sSL -O https://packages.microsoft.com/config/rhel/9/packages-microsoft-prod.rpm
     # Register the Microsoft RedHat repository
     sudo rpm -i packages-microsoft-prod.rpm
     # Delete the downloaded package after installing
