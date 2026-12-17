@@ -1,24 +1,13 @@
-# Path as an array for readability
+# Prepend user binary paths while preserving system PATH entries
+typeset -U path PATH
+
 path=(
-
-    "$CARGO_HOME/bin"
-
-    # WSL Tooling support
-    #"/mnt/c/Program Files/Microsoft VS Code/bin"
-
-    # Defaults you always want
-    "$HOME/.local/share/bin"
     "$HOME/.local/bin"
+    "$HOME/.local/share/bin"
+    "${CARGO_HOME:-$HOME/.local/share/cargo}/bin"
     "$HOME/.dotnet/tools"
-    "/usr/local/sbin"
-    "/usr/local/bin"
-    "/usr/bin"
-    "/bin"
-    "/usr/sbin"
-    "/sbin"
+    $path
 )
 
-
-typeset -U path
-
-export PATH=$(IFS=":"; echo "${path[*]}")
+export PATH
+{{/* vim: set filetype=zsh: */}}

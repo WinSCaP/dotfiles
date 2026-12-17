@@ -1,166 +1,240 @@
-{{- if (eq .chezmoi.os "linux") -}}
+{{- if eq .chezmoi.os "linux" -}}
 #!/usr/bin/env bash
 
 set -eufo pipefail
 
-# Define XDG folders
-export XDG_CONFIG_HOME="$HOME/.config"
-export XDG_CACHE_HOME="$HOME/.cache"
-export XDG_DATA_HOME="$HOME/.local/share"
+# Ensure XDG and local bin directories exist
+export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
+export XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+export XDG_STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
 
-sudo sh -c "echo 'export ZDOTDIR=\"$XDG_CONFIG_HOME\"/zsh' >> /etc/zshenv"
+mkdir -p "$HOME/.local/bin" "$XDG_CACHE_HOME/zsh" "$XDG_STATE_HOME/zsh"
 
+have() { command -v "$1" >/dev/null 2>&1; }
 
-# Initialize package list
+# Core CLI toolset (shared across Fedora, openSUSE, and Ubuntu servers)
 packages=(
-    ripgrep
+    zsh
+    git
+    neovim
+    tmux
+    fzf
     bat
+    ripgrep
     curl
     jq
-    neovim
-    fzf
     unzip
-    zsh
-    gnupg
-    exa
-    git
     mc
 )
 
-{{- if (eq .chezmoi.osRelease.id "opensuse-tumbleweed") }}
-    echo "Welcome to OpenSuse again, did you enable the community repositories via: Yast > Repositories?"
-    read -p "Press enter to continue"
+{{- $osId := get .chezmoi.osRelease "id" | default "" }}
+
+{{- if eq $osId "opensuse-tumbleweed" "opensuse-slowroll" "opensuse-leap" }}
+{{- if not .server }}
+echo "openSUSE detected: make sure your community repositories are configured if needed."
+{{- end }}
 {{- end }}
 
-# Adjust package names for specific distributions
-{{- if (eq .chezmoi.osRelease.id "fedora") }}
-    # Fedora-specific adjustments
-    packages+=(
-        fd-find
-        freerdp
-        ShellCheck
-        nextcloud-client
-        thunderbird
-        vlc
-        fira-code-fonts
-    )
-{{- else if (eq .chezmoi.osRelease.id "debian" "ubuntu") }}
-    # Debian-based adjustments
-    packages+=(
-        fd-find
-        shellcheck
-    )
-{{- else if (eq .chezmoi.osRelease.id "opensuse-tumbleweed") }}
-    # OpenSUSE Tumbleweed-specific adjustments
-    packages+=(
-        fd
-        ShellCheck
-        fira-code-fonts
-        freerdp
-        nextcloud-desktop
-        MozillaThunderbird
-        opi
-    )
-{{- else if (eq .chezmoi.osRelease.id "arch") }}
-    # Arch Linux-specific adjustments
-    packages+=(
-        fd
-        shellcheck
-    )
+{{- if eq $osId "fedora" }}
+packages+=(
+    gh
+    fd-find
+    zoxide
+    gnupg2
+    ShellCheck
+)
+{{- if not .server }}
+packages+=(
+    freerdp
+    nextcloud-client
+    thunderbird
+    vlc
+    fira-code-fonts
+    p7zip
+    p7zip-plugins
+    unrar
+)
 {{- end }}
 
-# Install packages using the appropriate package manager
-{{- if (eq .chezmoi.osRelease.id "fedora") }}
-    # Fedora
-    #sudo bash -c "echo max_parallel_downloads=10 >> /etc/dnf/dnf.conf"
-    #sudo bash -c "echo fastestmirror=true >> /etc/dnf/dnf.conf"
-    sudo dnf install https://download1.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm
-    sudo dnf install https://download1.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm
-    # sudo dnf group update core -y
-    sudo dnf update -y
-    sudo dnf install -y "${packages[@]}" --skip-unavailable
-    sudo dnf swap -y 'ffmpeg-free' 'ffmpeg' --allowerasing # Switch to full FFMPEG.
-    sudo dnf group -y install multimedia
-    # sudo dnf update -y @multimedia --setopt="install_weak_deps=False" --exclude=PackageKit-gstreamer-plugin # Installs gstreamer components. Required if you use Gnome Videos and other dependent applications.
-    # sudo dnf update -y @sound-and-video # Installs useful Sound and Video complement packages.    
-    sudo dnf install -y gstreamer1-plugins-good-extras gstreamer1-plugins-ugly gstreamer1-plugin-openh264 libavcodec-freeworld libheif-freeworld
-    sudo dnf swap -y libavcodec-free libavcodec-freeworld
-    sudo dnf install 
-    #sudo dnf group -y install --with-optional virtualization
-    sudo systemctl start libvirtd
-    sudo systemctl enable libvirtd
-    # sudo dnf install -y akmod-nvidia
-    # sudo dnf swap mesa-va-drivers mesa-va-drivers-freeworld
-    # sudo dnf swap mesa-vdpau-drivers mesa-vdpau-drivers-freeworld
-    sudo dnf install -y unzip p7zip p7zip-plugins unrar
-    #sudo fwupdmgr refresh --force
-    #sudo fwupdmgr get-devices # Lists devices with available updates.
-    #sudo fwupdmgr get-updates # Fetches list of available updates.
-    #sudo fwupdmgr update
-    sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-    # cargo install eza
-    # Download the Microsoft RedHat repository package
-    curl -sSL -O https://packages.microsoft.com/config/rhel/9/packages-microsoft-prod.rpm
-    # Register the Microsoft RedHat repository
-    sudo rpm -i packages-microsoft-prod.rpm
-    # Delete the downloaded package after installing
-    rm packages-microsoft-prod.rpm
-    # Update package index files
-    sudo dnf update
-    # Install PowerShell
-    sudo dnf install powershell -y
-    # sudo hostnamectl set-hostname $sethostname 
-{{- else if (eq .chezmoi.osRelease.id "debian" "ubuntu") }}
-    # Debian-based
-    sudo apt-get update
-    sudo apt-get install -y "${packages[@]}"
-{{- else if (eq .chezmoi.osRelease.id "opensuse-tumbleweed") }}
-    # OpenSUSE Tumbleweed
-    sudo zypper install -y "${packages[@]}"
-    sudo opi codecs -n
-    sudo opi dotnet -n
-    sudo opi msedge -n
-    sudo opi vscode -n
-    sudo opi nerd-fonts-firacode -n
-{{- else if (eq .chezmoi.osRelease.id "arch") }}
-    # Arch Linux
-    sudo pacman -Syu --noconfirm "${packages[@]}"
-{{- else }}
-    echo "Unsupported package manager. Install the packages manually."
-    exit 1
+{{- if not .server }}
+fedora_ver="$(rpm -E %fedora)"
+sudo dnf install -y \
+    "https://download1.rpmfusion.org/free/fedora/rpmfusion-free-release-${fedora_ver}.noarch.rpm" \
+    "https://download1.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-${fedora_ver}.noarch.rpm" || true
 {{- end }}
 
+sudo dnf install -y --skip-unavailable "${packages[@]}"
 
-mkdir -p "$HOME/.local/bin"
-sh -c "$(curl -fsSL https://starship.rs/install.sh | head -n -5)" -- -y -b "$HOME/.local/bin"
+# Companion tools (eza + lazygit)
+sudo dnf install -y eza || echo "Note: eza not available in default Fedora repos"
+if ! have lazygit; then
+    if ! sudo dnf install -y lazygit; then
+        sudo dnf install -y dnf-plugins-core || true
+        sudo dnf copr enable -y atim/lazygit && sudo dnf install -y lazygit \
+            || echo "Note: lazygit not installed (COPR atim/lazygit unavailable)"
+    fi
+fi
 
-{{- if not (eq .chezmoi.os "darwin") }}
-echo "Setting user shell if needed..."
-zshloc="$(which zsh)"
-if [ "$SHELL" != "$zshloc" ]; then
-    chsh -s "$zshloc"
-    echo Done
+{{- if not .server }}
+sudo dnf swap -y 'ffmpeg-free' 'ffmpeg' --allowerasing || true
+sudo dnf group install -y multimedia || true
+sudo dnf install -y --skip-unavailable \
+    gstreamer1-plugins-good-extras \
+    gstreamer1-plugins-ugly \
+    gstreamer1-plugin-openh264 \
+    libavcodec-freeworld \
+    libheif-freeworld || true
+
+if systemctl list-unit-files libvirtd.service >/dev/null 2>&1; then
+    sudo systemctl enable --now libvirtd || true
+fi
+
+if have flatpak; then
+    sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
+fi
+
+if ! have ghostty; then
+    if ! sudo dnf install -y ghostty; then
+        sudo dnf install -y dnf-plugins-core || true
+        sudo dnf copr enable -y scottames/ghostty && sudo dnf install -y ghostty \
+            || echo "Note: ghostty not installed (COPR scottames/ghostty unavailable)"
+    fi
+fi
+
+if ! have pwsh; then
+    ms_rpm="$(mktemp --suffix=.rpm)"
+    if curl -fsSL -o "$ms_rpm" https://packages.microsoft.com/config/rhel/9/packages-microsoft-prod.rpm; then
+        sudo rpm -Uvh --replacepkgs "$ms_rpm" || true
+        sudo dnf install -y powershell || true
+    fi
+    rm -f "$ms_rpm"
 fi
 {{- end }}
 
-# Upgrade packages if automation.update is true
-{{ if eq .automation.update true }}
-if command -v zypper &>/dev/null; then
+{{- else if eq $osId "ubuntu" "debian" }}
+export DEBIAN_FRONTEND=noninteractive
+packages+=(
+    fd-find
+    gnupg
+    ca-certificates
+    shellcheck
+)
+
+sudo apt-get update
+sudo apt-get install -y "${packages[@]}"
+
+# Optional newer CLI packages (availability depends on Ubuntu/Debian release)
+for opt_pkg in zoxide eza lazygit; do
+    sudo apt-get install -y "$opt_pkg" 2>/dev/null || echo "Note: $opt_pkg not in apt repos for this release"
+done
+
+# Fallback installer for zoxide on older Ubuntu LTS releases
+if ! have zoxide; then
+    curl -fsSL https://raw.githubusercontent.com/ajeetdsouza/zoxide/main/install.sh | sh || true
+fi
+
+# Official GitHub CLI apt repo (Ubuntu's archive version is often too old)
+if ! have gh || [[ "$(gh --version | head -n1)" == *" 2.4"[0-6]* ]]; then
+    sudo mkdir -p -m 755 /etc/apt/keyrings
+    curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+        | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg >/dev/null
+    sudo chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+        | sudo tee /etc/apt/sources.list.d/github-cli.list >/dev/null
+    sudo apt-get update
+    sudo apt-get install -y gh
+fi
+
+# Ubuntu/Debian rename bat -> batcat and fd -> fdfind; expose standard names in ~/.local/bin
+if have batcat && ! have bat; then
+    ln -sfn "$(command -v batcat)" "$HOME/.local/bin/bat"
+fi
+if have fdfind && ! have fd; then
+    ln -sfn "$(command -v fdfind)" "$HOME/.local/bin/fd"
+fi
+
+{{- else if eq $osId "opensuse-tumbleweed" "opensuse-slowroll" "opensuse-leap" }}
+packages+=(
+    gh
+    fd
+    zoxide
+    eza
+    lazygit
+    gpg2
+    ShellCheck
+)
+{{- if not .server }}
+packages+=(
+    fira-code-fonts
+    freerdp
+    nextcloud-desktop
+    MozillaThunderbird
+    opi
+)
+{{- end }}
+
+sudo zypper --non-interactive install --no-recommends "${packages[@]}"
+
+{{- if not .server }}
+if ! have ghostty; then
+    sudo zypper --non-interactive install --no-recommends ghostty \
+        || echo "Note: ghostty not available in configured zypper repos"
+fi
+if have opi; then
+    sudo opi codecs -n || true
+    sudo opi dotnet -n || true
+    sudo opi msedge -n || true
+    sudo opi vscode -n || true
+    sudo opi nerd-fonts-firacode -n || true
+fi
+{{- end }}
+
+{{- else if eq $osId "arch" }}
+packages+=(
+    gh
+    fd
+    zoxide
+    eza
+    lazygit
+    gnupg
+    shellcheck
+)
+sudo pacman -Syu --noconfirm --needed "${packages[@]}"
+
+{{- else }}
+echo "Unsupported distro ({{ $osId }}). Install packages manually."
+exit 1
+{{- end }}
+
+# Install Starship prompt into ~/.local/bin if not already installed
+if ! have starship && [[ ! -x "$HOME/.local/bin/starship" ]]; then
+    curl -fsSL https://starship.rs/install.sh | sh -s -- -y -b "$HOME/.local/bin"
+fi
+
+# Set zsh as the login shell if needed
+if have zsh; then
+    zsh_path="$(command -v zsh)"
+    current_shell="$(getent passwd "$USER" | cut -d: -f7 || true)"
+    if [[ "$current_shell" != "$zsh_path" ]]; then
+        echo "Setting default shell to $zsh_path..."
+        chsh -s "$zsh_path" || echo "Run manually: chsh -s $zsh_path"
+    fi
+fi
+
+{{- if eq .automation.update true }}
+if have zypper; then
     sudo zypper refresh
-    sudo zypper up -y
     sudo zypper dup -y
-elif command -v dnf &>/dev/null; then
+elif have dnf; then
     sudo dnf upgrade -y
-elif command -v apt-get &>/dev/null; then
+elif have apt-get; then
     sudo apt-get update
     sudo apt-get upgrade -y
-elif command -v pacman &>/dev/null; then
+elif have pacman; then
     sudo pacman -Syu --noconfirm
-else
-    echo "Unsupported package manager. Update the packages manually."
 fi
 {{- end }}
 
-echo "XDG folders and packages are set up successfully."
-
+echo "Bootstrap complete ({{ $osId }}, server={{ .server }})."
 {{- end -}}

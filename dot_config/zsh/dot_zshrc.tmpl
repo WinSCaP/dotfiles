@@ -1,75 +1,193 @@
-# Fix for unreliable profile sourcing, eg. switching to a second TTY
-if [[ -z "$PROFILE_SOURCED" ]]; then
-    source ~/.local/zsh/.zprofile
+# Ensure .zprofile is sourced even in non-login interactive shells (e.g. tmux panes, TTYs)
+if [[ -z "${PROFILE_SOURCED:-}" && -r "${ZDOTDIR:-$HOME/.config/zsh}/.zprofile" ]]; then
+    source "${ZDOTDIR:-$HOME/.config/zsh}/.zprofile"
 fi
-# Zsh usefull options
-setopt nomatch autopushd
 
-source ~/.config/zsh/fzf-zsh-completion.sh
-bindkey '^I' fzf_completion
+# Ensure XDG state/cache dirs for zsh exist
+[[ -d "${XDG_CACHE_HOME:-$HOME/.cache}/zsh" ]] || mkdir -p "${XDG_CACHE_HOME:-$HOME/.cache}/zsh"
+[[ -d "${XDG_STATE_HOME:-$HOME/.local/state}/zsh" ]] || mkdir -p "${XDG_STATE_HOME:-$HOME/.local/state}/zsh"
 
-# Bindkeys based on vi mode
-bindkey '^R' history-incremental-search-backward
+# -----------------------------------------------------------------------------
+# Zsh Options & History
+# -----------------------------------------------------------------------------
+setopt autopushd
+setopt pushd_ignore_dups
+setopt interactivecomments
+setopt nomatch
+setopt numericglobsort
+setopt extended_history
+setopt append_history
+setopt share_history
+setopt hist_ignore_space
+setopt hist_ignore_all_dups
+setopt hist_save_no_dups
+setopt hist_find_no_dups
+setopt hist_reduce_blanks
+unsetopt autocd beep notify
 
-# Completions
-zstyle :compinstall filename "$ZDOTDIR/.zshrc"
+export HISTFILE="${XDG_STATE_HOME:-$HOME/.local/state}/zsh/history"
+HISTSIZE=100000
+SAVEHIST=100000
+
+# -----------------------------------------------------------------------------
+# Keybindings (Emacs mode + prefix history search)
+# -----------------------------------------------------------------------------
+bindkey -e
+bindkey '^[[A' history-beginning-search-backward
+bindkey '^[[B' history-beginning-search-forward
+bindkey '^[OA' history-beginning-search-backward
+bindkey '^[OB' history-beginning-search-forward
+bindkey '^[[1;5C' forward-word
+bindkey '^[[1;5D' backward-word
+
+{{- if not .server }}
+# -----------------------------------------------------------------------------
+# Zinit Plugins (Desktop only — skipped on ultra-lean servers)
+# -----------------------------------------------------------------------------
+ZINIT_HOME="${XDG_DATA_HOME:-$HOME/.local/share}/zinit/zinit.git"
+if [[ ! -d "$ZINIT_HOME" ]] && (( $+commands[git] )); then
+    mkdir -p "$(dirname "$ZINIT_HOME")"
+    git clone --depth=1 https://github.com/zdharma-continuum/zinit.git "$ZINIT_HOME"
+fi
+
+if [[ -r "${ZINIT_HOME}/zinit.zsh" ]]; then
+    source "${ZINIT_HOME}/zinit.zsh"
+
+    zinit light zsh-users/zsh-completions
+    zinit light Aloxaf/fzf-tab
+    zinit light zsh-users/zsh-autosuggestions
+    zinit light zsh-users/zsh-syntax-highlighting
+    zinit snippet OMZP::sudo
+
+    # Dracula palette for zsh-syntax-highlighting & autosuggestions
+    ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=#6272a4'
+    typeset -A ZSH_HIGHLIGHT_STYLES
+    ZSH_HIGHLIGHT_STYLES[default]='fg=#f8f8f2'
+    ZSH_HIGHLIGHT_STYLES[unknown-token]='fg=#ff5555,bold'
+    ZSH_HIGHLIGHT_STYLES[reserved-word]='fg=#ff79c6'
+    ZSH_HIGHLIGHT_STYLES[alias]='fg=#50fa7b'
+    ZSH_HIGHLIGHT_STYLES[builtin]='fg=#8be9fd'
+    ZSH_HIGHLIGHT_STYLES[function]='fg=#50fa7b'
+    ZSH_HIGHLIGHT_STYLES[command]='fg=#50fa7b'
+    ZSH_HIGHLIGHT_STYLES[precommand]='fg=#50fa7b,underline'
+    ZSH_HIGHLIGHT_STYLES[path]='fg=#f8f8f2,underline'
+    ZSH_HIGHLIGHT_STYLES[single-quoted-argument]='fg=#f1fa8c'
+    ZSH_HIGHLIGHT_STYLES[double-quoted-argument]='fg=#f1fa8c'
+    ZSH_HIGHLIGHT_STYLES[dollar-quoted-argument]='fg=#f1fa8c'
+    ZSH_HIGHLIGHT_STYLES[comment]='fg=#6272a4'
+    ZSH_HIGHLIGHT_STYLES[redirection]='fg=#ff79c6'
+    ZSH_HIGHLIGHT_STYLES[commandseparator]='fg=#ff79c6'
+fi
+{{- end }}
+
+# -----------------------------------------------------------------------------
+# Completions (single compinit, XDG-clean)
+# -----------------------------------------------------------------------------
+# Generate GitHub CLI completion into cache dir once if gh is installed
+if (( $+commands[gh] )) && [[ ! -f "${XDG_CACHE_HOME:-$HOME/.cache}/zsh/_gh" ]]; then
+    gh completion -s zsh > "${XDG_CACHE_HOME:-$HOME/.cache}/zsh/_gh" 2>/dev/null || true
+fi
+
+fpath=(
+    "${XDG_CACHE_HOME:-$HOME/.cache}/zsh"
+    "${ZDOTDIR:-$HOME/.config/zsh}/completions"
+    $fpath
+)
 
 autoload -Uz compinit
-compinit -d "$XDG_CACHE_HOME/zsh/zcompdump-$ZSH_VERSION"
+compinit -d "${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zcompdump-${ZSH_VERSION}"
+{{- if not .server }}
+(( $+functions[zinit] )) && zinit cdreplay -q
+{{- end }}
+
 zstyle ':completion:*' use-cache on
-zstyle ':completion:*' cache-path "$XDG_CACHE_DIR/zcompcache"
+zstyle ':completion:*' cache-path "${XDG_CACHE_HOME:-$HOME/.cache}/zsh/zcompcache"
+zstyle ':completion:*' matcher-list 'm:{a-z}={A-Za-z}'
+zstyle ':completion:*' list-colors "${(s.:.)LS_COLORS}"
 zstyle ':completion:*' group-name ''
 zstyle ':completion:*:*:*:*:descriptions' format '%F{green}-- %d --%f'
-zstyle ':completion:*:messages' format ' %F{purple} -- %d --%f'
-zstyle ':completion:*:warnings' format ' %F{red}-- no matches found --%f'
-zstyle ':completion:*' fzf-search-display true
+zstyle ':completion:*:messages' format '%F{magenta}-- %d --%f'
+zstyle ':completion:*:warnings' format '%F{red}-- no matches found --%f'
+zstyle ':completion:*:*:docker:*' option-stacking yes
+zstyle ':completion:*:*:docker-*:*' option-stacking yes
 
-# Lines configured by zsh-newuser-install
-export HISTFILE="$XDG_STATE_HOME"/zsh/history
-HISTSIZE=1000000
-SAVEHIST=1000000
+{{- if not .server }}
+# fzf-tab styling & previews
+zstyle ':completion:*' menu no
+if (( $+commands[eza] )); then
+    zstyle ':fzf-tab:complete:cd:*' fzf-preview 'eza -1 --color=always --icons $realpath'
+    zstyle ':fzf-tab:complete:__zoxide_z:*' fzf-preview 'eza -1 --color=always --icons $realpath'
+else
+    zstyle ':fzf-tab:complete:cd:*' fzf-preview 'ls --color=always $realpath'
+    zstyle ':fzf-tab:complete:__zoxide_z:*' fzf-preview 'ls --color=always $realpath'
+fi
+if (( $+commands[bat] )); then
+    zstyle ':fzf-tab:complete:(bat|nvim|cat|less):*' fzf-preview 'bat --color=always --style=numbers --line-range=:200 $realpath 2>/dev/null || ls --color=always $realpath'
+fi
+{{- end }}
 
-unsetopt autocd beep notify
-# bindkey -v
-# End of lines configured by zsh-newuser-install
-# The following lines were added by compinstall
-zstyle :compinstall filename '/home/winscap/.zshrc'
+# -----------------------------------------------------------------------------
+# Tool Integrations: fzf (Dracula + fd + bat), zoxide, eza, gh
+# -----------------------------------------------------------------------------
+if (( $+commands[fzf] )); then
+    export FZF_DEFAULT_OPTS="\
+--height=60% \
+--layout=reverse \
+--border=rounded \
+--info=inline-right \
+--color=fg:#f8f8f2,bg:#282a36,hl:#bd93f9 \
+--color=fg+:#f8f8f2,bg+:#44475a,hl+:#bd93f9 \
+--color=info:#ffb86c,prompt:#50fa7b,pointer:#ff79c6 \
+--color=marker:#ff79c6,spinner:#ffb86c,header:#6272a4,border:#6272a4"
 
-autoload -Uz compinit
-compinit
-# End of lines added by compinstall
-#
+    if (( $+commands[fd] )); then
+        export FZF_DEFAULT_COMMAND='fd --type f --strip-cwd-prefix --hidden --follow --exclude .git'
+        export FZF_CTRL_T_COMMAND="$FZF_DEFAULT_COMMAND"
+        export FZF_ALT_C_COMMAND='fd --type d --strip-cwd-prefix --hidden --follow --exclude .git'
+    fi
 
-# Aliasses
-alias l="exa -lh"
-alias ls="exa --icons -F -H --group-directories-first"
-alias la="exa -la"
-alias ll="exa -ll"
-alias cat="bat"
-alias grep="rg"
+    if (( $+commands[bat] )); then
+        export FZF_CTRL_T_OPTS="--preview 'bat --color=always --style=numbers --line-range=:300 {} 2>/dev/null || head -n 100 {}'"
+    fi
 
-#### ------------------------------
+    if (( $+commands[eza] )); then
+        export FZF_ALT_C_OPTS="--preview 'eza --tree --level=2 --color=always --icons {}'"
+    else
+        export FZF_ALT_C_OPTS="--preview 'ls -la --color=always {}'"
+    fi
 
-#### exa - Color Scheme Definitions
+    # fzf >= 0.48 supports `fzf --zsh`; fall back cleanly on older Ubuntu LTS packages
+    if fzf --zsh >/dev/null 2>&1; then
+        source <(fzf --zsh)
+    else
+        for _fzf_script in \
+            /usr/share/doc/fzf/examples/key-bindings.zsh \
+            /usr/share/doc/fzf/examples/completion.zsh \
+            /usr/share/fzf/key-bindings.zsh \
+            /usr/share/fzf/completion.zsh; do
+            [[ -r "$_fzf_script" ]] && source "$_fzf_script"
+        done
+        unset _fzf_script
+    fi
+fi
 
-#### ------------------------------
+# eza color palette (Dracula-friendly)
+export EZA_COLORS="uu=36:gu=37:sn=32:sb=32:da=34:ur=34:uw=35:ux=36:ue=36:gr=34:gw=35:gx=36:tr=34:tw=35:tx=36"
 
-export EXA_COLORS="\
-uu=36:\
-gu=37:\
-sn=32:\
-sb=32:\
-da=34:\
-ur=34:\
-uw=35:\
-ux=36:\
-ue=36:\
-gr=34:\
-gw=35:\
-gx=36:\
-tr=34:\
-tw=35:\
-tx=36:"
+# Zoxide (explicit `z` and `zi` so you learn zoxide directly)
+if (( $+commands[zoxide] )); then
+    eval "$(zoxide init zsh)"
+fi
 
+# -----------------------------------------------------------------------------
+# Teaching Nudges & Interactive Cheat Sheet
+# -----------------------------------------------------------------------------
+[[ -r "${ZDOTDIR:-$HOME/.config/zsh}/nudges.zsh" ]] && source "${ZDOTDIR:-$HOME/.config/zsh}/nudges.zsh"
 
-eval "$(starship init zsh)"
+# -----------------------------------------------------------------------------
+# Prompt (Starship)
+# -----------------------------------------------------------------------------
+if (( $+commands[starship] )); then
+    eval "$(starship init zsh)"
+fi
+{{/* vim: set filetype=zsh: */}}
