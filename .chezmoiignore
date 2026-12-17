@@ -1,0 +1,52 @@
+{{- if ne .chezmoi.os "windows" }}
+.config/notepad++
+.config/notepad++/**
+.config/powershell
+.config/powershell/**
+.config/vscode
+.config/vscode/**
+.config/windows_terminal
+.config/windows_terminal/**
+*.bat
+*.ps1
+{{- end }}
+
+{{- if eq .chezmoi.os "windows" }}
+.zshenv
+.config/zsh
+.config/zsh/**
+.config/tmux
+.config/tmux/**
+.config/bat
+.config/bat/**
+.config/nvim
+.config/nvim/**
+.config/lazygit
+.config/lazygit/**
+.config/konsolerc
+.config/ghostty
+.config/ghostty/**
+.config/plasma-localerc
+.config/environment.d
+.config/environment.d/**
+.config/mc
+.config/mc/**
+.local
+.local/**
+*.sh
+{{- end }}
+
+{{- if .server }}
+# Headless server profile: skip KDE/Konsole desktop files and LazyVim plugins
+.config/konsolerc
+.config/ghostty
+.config/ghostty/**
+.config/plasma-localerc
+.config/environment.d
+.config/environment.d/**
+.local/share/konsole
+.local/share/konsole/**
+.config/nvim/lua
+.config/nvim/lua/**
+.config/nvim/lazyvim.json
+{{- end }}

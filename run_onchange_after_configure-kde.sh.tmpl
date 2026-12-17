@@ -1,0 +1,60 @@
+{{- if and (eq .chezmoi.os "linux") (not .server) -}}
+#!/usr/bin/env bash
+
+set -eufo pipefail
+
+# Only run when KDE Plasma 6's kwriteconfig6 is available
+if ! command -v kwriteconfig6 >/dev/null 2>&1; then
+    exit 0
+fi
+
+# Breeze with Automatic Light/Dark switching + portable desktop preferences
+kwriteconfig6 --file kdeglobals --group KDE --key AutomaticLookAndFeel true
+kwriteconfig6 --file kdeglobals --group KDE --key LookAndFeelPackage org.kde.breeze.desktop
+kwriteconfig6 --file kdeglobals --group KDE --key ShowDeleteCommand false
+kwriteconfig6 --file kdeglobals --group General --key BrowserApplication firefox.desktop
+kwriteconfig6 --file kdeglobals --group General --key fixed "FiraCode Nerd Font Mono,9,-1,5,400,0,0,0,0,0,0,0,0,0,0,1"
+
+# Lockscreen timeout (15 minutes)
+kwriteconfig6 --file kscreenlockerrc --group Daemon --key Timeout 15
+
+# NumLock ON at startup (0 = Turn On, 1 = Turn Off, 2 = Leave Unchanged)
+kwriteconfig6 --file kcminputrc --group Keyboard --key NumLock 0
+
+# Ensure every Plasma digital clock applet uses 24-hour time (use24hFormat=2)
+appletsrc="$HOME/.config/plasma-org.kde.plasma.desktop-appletsrc"
+if [[ -f "$appletsrc" ]]; then
+    while IFS= read -r section; do
+        # section looks like: Containments][2][Applets][19
+        containment="${section#Containments][}"
+        containment="${containment%%][Applets][*}"
+        applet="${section##*[Applets][}"
+        if [[ -n "$containment" && -n "$applet" ]]; then
+            kwriteconfig6 --file "$appletsrc" \
+                --group Containments --group "$containment" \
+                --group Applets --group "$applet" \
+                --group Configuration --group Appearance \
+                --key use24hFormat 2
+        fi
+    done < <(awk '
+        /^\[Containments\]\[[0-9]+\]\[Applets\]\[[0-9]+\]$/ { sec = substr($0, 2, length($0)-2); next }
+        /^\[/ { sec = ""; next }
+        /^plugin=org\.kde\.plasma\.digitalclock$/ && sec != "" { print sec }
+    ' "$appletsrc")
+fi
+
+# Push locale environment to the active systemd user session (if running)
+env_file="$HOME/.config/environment.d/locale.conf"
+if [[ -f "$env_file" ]] && command -v systemctl >/dev/null 2>&1; then
+    mapfile -t locale_vars < <(grep -E '^(LANG|LC_[A-Z_]+)=' "$env_file" || true)
+    if (( ${#locale_vars[@]} > 0 )); then
+        systemctl --user unset-environment LC_ALL 2>/dev/null || true
+        systemctl --user set-environment "${locale_vars[@]}" 2>/dev/null || true
+        if command -v dbus-update-activation-environment >/dev/null 2>&1; then
+            dbus-update-activation-environment --systemd "${locale_vars[@]}" 2>/dev/null || true
+        fi
+    fi
+fi
+
+echo "KDE Plasma 6 preferences applied."
+{{- end -}}

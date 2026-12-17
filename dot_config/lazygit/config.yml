@@ -1,0 +1,33 @@
+# Dracula theme for LazyGit
+gui:
+  nerdFontsVersion: "3"
+  theme:
+    activeBorderColor:
+      - "#bd93f9"
+      - "bold"
+    inactiveBorderColor:
+      - "#6272a4"
+    searchingActiveBorderColor:
+      - "#ffb86c"
+      - "bold"
+    optionsTextColor:
+      - "#8be9fd"
+    selectedLineBgColor:
+      - "#44475a"
+    cherryPickedCommitFgColor:
+      - "#f8f8f2"
+    cherryPickedCommitBgColor:
+      - "#ff79c6"
+    markedBaseCommitFgColor:
+      - "#282a36"
+    markedBaseCommitBgColor:
+      - "#f1fa8c"
+    unstagedChangesColor:
+      - "#ff5555"
+    defaultFgColor:
+      - "#f8f8f2"
+    branchColorPatterns:
+      '^main(/|$)': "#50fa7b"
+      '^master(/|$)': "#50fa7b"
+git:
+  overrideGpg: true

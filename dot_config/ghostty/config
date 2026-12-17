@@ -1,0 +1,26 @@
+# -----------------------------------------------------------------------------
+# Ghostty configuration (Dracula, KDE Plasma 6 + tmux + LazyVim friendly)
+# -----------------------------------------------------------------------------
+
+# Theme & font (matches Konsole, bat, fzf, tmux, LazyVim, and Starship)
+theme = Dracula
+font-family = "FiraCode Nerd Font Mono"
+font-size = 10
+
+# Avoid xterm-ghostty terminfo errors when SSH'ing into Ubuntu servers
+term = xterm-256color
+
+# Shell integration & scrollback
+shell-integration = zsh
+scrollback-limit = 50000
+
+# Clipboard (allow OSC 52 writes from tmux over SSH; ask before remote reads)
+clipboard-write = allow
+clipboard-read = ask
+
+# KDE Plasma 6 look & ergonomics
+window-decoration = auto
+window-padding-x = 8
+window-padding-y = 6
+mouse-hide-while-typing = true
+confirm-close-surface = false
