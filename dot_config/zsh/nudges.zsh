@@ -89,9 +89,9 @@ nano() {
     fi
 }
 
-# Smart cd nudge: only triggers on multi-segment jumps (never on cd, cd -, cd ..)
+# Smart cd nudge: triggers on directory arguments (skips bare cd, cd -, cd ., cd .., cd ~)
 cd() {
-    if [[ $# -eq 1 && "$1" == */* && "$1" != "." && "$1" != ".." && "$1" != "-" ]]; then
+    if [[ $# -eq 1 && "$1" != "." && "$1" != ".." && "$1" != "-" && "$1" != "~" ]]; then
         _nudge zoxide "try: z <partial-name>  or  zi (interactive fzf directory jump)"
     fi
     builtin cd "$@"
