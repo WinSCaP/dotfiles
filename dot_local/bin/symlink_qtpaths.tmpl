@@ -1,0 +1,9 @@
+{{- if and (eq .chezmoi.os "linux") (not .server) (not .wsl) -}}
+{{-   $qtpaths := lookPath "qtpaths" -}}
+{{-   $self := joinPath .chezmoi.homeDir ".local/bin/qtpaths" -}}
+{{-   $sysQtpaths := or (stat "/usr/bin/qtpaths") (stat "/usr/local/bin/qtpaths") -}}
+{{-   $qtpaths6 := lookPath "qtpaths6" -}}
+{{-   if and $qtpaths6 (not $sysQtpaths) (or (not $qtpaths) (eq $qtpaths $self)) -}}
+{{ $qtpaths6 }}
+{{-   end -}}
+{{- end -}}

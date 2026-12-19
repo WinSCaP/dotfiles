@@ -41,8 +41,8 @@ docs/**
 *.sh
 {{- end }}
 
-{{- if .server }}
-# Headless server profile: skip KDE/Konsole desktop files and LazyVim plugins
+{{- if or .server .wsl }}
+# Headless server & WSL: skip GUI/KDE/Konsole/Ghostty desktop files
 .config/konsolerc
 .config/ghostty
 .config/ghostty/**
@@ -51,6 +51,11 @@ docs/**
 .config/environment.d/**
 .local/share/konsole
 .local/share/konsole/**
+.local/bin/qtpaths
+{{- end }}
+
+{{- if .server }}
+# Headless server profile: skip LazyVim plugins
 .config/nvim/lua
 .config/nvim/lua/**
 .config/nvim/lazyvim.json

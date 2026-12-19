@@ -1,17 +1,17 @@
 {{- $data := . -}}
 
+{{- $_ := set $data "features" (default (dict) (get $data "features")) -}}
 {{- $_ := set $data "toolchains" (default (dict) (get $data "toolchains")) -}}
+{{- $_ := set $data "automation" (default (dict) (get $data "automation")) -}}
 
-{{- $toolchains := list "php" "rust" -}}
-{{- $personal := true -}}
-
+{{- $osId := "" -}}
 {{- $isWsl := false -}}
 {{- $isServer := false -}}
 {{- if eq .chezmoi.os "linux" -}}
 {{-   if .chezmoi.kernel.osrelease | lower | contains "microsoft" -}}
 {{-     $isWsl = true -}}
 {{-   end -}}
-{{-   $osId := get .chezmoi.osRelease "id" | default "" -}}
+{{-   $osId = get .chezmoi.osRelease "id" | default "" -}}
 {{-   if or (eq $osId "ubuntu") (eq $osId "debian") -}}
 {{-     $isServer = true -}}
 {{-   end -}}
@@ -20,25 +20,55 @@
 {{-   $isServer = get $data "server" -}}
 {{- end -}}
 
+{{- $isLinuxDesktop := and (eq .chezmoi.os "linux") (not $isServer) (not $isWsl) -}}
+{{- $isOpenSuse := has $osId (list "opensuse-tumbleweed" "opensuse-slowroll" "opensuse-leap") -}}
+
+{{- $featureSpecs := list
+    (dict "key" "terminal"        "prompt" "Install Ghostty terminal & FiraCode Nerd Font"                                "default" true  "enable" $isLinuxDesktop)
+    (dict "key" "multimedia"      "prompt" "Install multimedia codecs & VLC (RPM Fusion / opi codecs)"                    "default" true  "enable" $isLinuxDesktop)
+    (dict "key" "desktop_apps"    "prompt" "Install desktop apps (Thunderbird, Nextcloud, FreeRDP, p7zip/unrar, Flathub)" "default" false "enable" $isLinuxDesktop)
+    (dict "key" "opensuse_extras" "prompt" "Install openSUSE proprietary extras (Microsoft Edge, VS Code via opi)"        "default" false "enable" (and $isLinuxDesktop $isOpenSuse))
+    (dict "key" "virtualization"  "prompt" "Install virtualization stack (KVM, libvirt, virt-manager)"                    "default" false "enable" $isLinuxDesktop)
+-}}
+
+{{- $toolchainSpecs := list
+    (dict "key" "rust"       "prompt" "Install Rust toolchain (rustup & cargo)" "default" false "enable" (and (eq .chezmoi.os "linux") (not $isServer)))
+    (dict "key" "devops"     "prompt" "Install DevOps CLI tools (argocd)"       "default" false "enable" (not $isServer))
+    (dict "key" "powershell" "prompt" "Install PowerShell (pwsh)"               "default" false "enable" (and (eq .chezmoi.os "linux") (not $isServer)))
+-}}
+
+{{- $autoUpdate := get $data.automation "update" | default false -}}
+
 [data]
-    personal = {{ $personal }}
     wsl = {{ $isWsl }}
     server = {{ $isServer }}
 
+[data.features]
+{{- range $featureSpecs }}
+{{-   if not (hasKey $data.features .key) }}
+{{-     if .enable }}
+{{-       $_ := set $data.features .key (promptBool .prompt .default) }}
+{{-     else }}
+{{-       $_ := set $data.features .key false }}
+{{-     end }}
+{{-   end }}
+    {{ .key }} = {{ get $data.features .key }}
+{{- end }}
+
 [data.toolchains]
-{{- range $toolchains }}
-    {{- if not (hasKey $data.toolchains .) }}
-        {{- if $isServer }}
-            {{- $_ := set $data.toolchains . false }}
-        {{- else }}
-            {{- $_ := set $data.toolchains . (promptBool .) }}
-        {{- end }}
-    {{- end }}
-    {{ . }} = {{ get $data.toolchains . }}
+{{- range $toolchainSpecs }}
+{{-   if not (hasKey $data.toolchains .key) }}
+{{-     if .enable }}
+{{-       $_ := set $data.toolchains .key (promptBool .prompt .default) }}
+{{-     else }}
+{{-       $_ := set $data.toolchains .key false }}
+{{-     end }}
+{{-   end }}
+    {{ .key }} = {{ get $data.toolchains .key }}
 {{- end }}
 
 [data.automation]
-    update = false
+    update = {{ $autoUpdate }}
 
 [edit]
     command = "nvim"

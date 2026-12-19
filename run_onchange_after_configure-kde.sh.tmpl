@@ -1,5 +1,7 @@
-{{- if and (eq .chezmoi.os "linux") (not .server) -}}
+{{- if and (eq .chezmoi.os "linux") (not .server) (not .wsl) -}}
 #!/usr/bin/env bash
+# plasma-localerc sha256: {{ include "dot_config/plasma-localerc" | sha256sum }}
+# locale.conf sha256: {{ include "dot_config/environment.d/locale.conf" | sha256sum }}
 
 set -eufo pipefail
 
@@ -7,6 +9,9 @@ set -eufo pipefail
 if ! command -v kwriteconfig6 >/dev/null 2>&1; then
     exit 0
 fi
+
+# Ensure user shims (e.g., ~/.local/bin/qtpaths -> qtpaths6) are on PATH
+[[ ":$PATH:" == *":$HOME/.local/bin:"* ]] || export PATH="$HOME/.local/bin:$PATH"
 
 # Breeze with Automatic Light/Dark switching + portable desktop preferences
 kwriteconfig6 --file kdeglobals --group KDE --key AutomaticLookAndFeel true
@@ -43,6 +48,13 @@ if [[ -f "$appletsrc" ]]; then
     ' "$appletsrc")
 fi
 
+# Set Firefox as default XDG web browser when in a graphical session and Firefox is installed
+if [[ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]] && command -v xdg-settings >/dev/null 2>&1; then
+    if [[ -f /usr/share/applications/firefox.desktop || -f /usr/share/applications/org.mozilla.firefox.desktop ]]; then
+        xdg-settings set default-web-browser firefox.desktop || true
+    fi
+fi
+
 # Push locale environment to the active systemd user session (if running)
 env_file="$HOME/.config/environment.d/locale.conf"
 if [[ -f "$env_file" ]] && command -v systemctl >/dev/null 2>&1; then
@@ -54,6 +66,17 @@ if [[ -f "$env_file" ]] && command -v systemctl >/dev/null 2>&1; then
             dbus-update-activation-environment --systemd "${locale_vars[@]}" 2>/dev/null || true
         fi
     fi
+fi
+
+# Sync system /etc/locale.conf with plasma-localerc when they differ
+if [[ -f "$HOME/.config/plasma-localerc" ]] && [[ -f /etc/locale.conf ]]; then
+    tmp_locale="$(mktemp)"
+    # Extract only valid LANG/LC_* assignments (skip [Formats], [Translations], LANGUAGE=)
+    grep -E '^(LANG|LC_[A-Z_]+)=' "$HOME/.config/plasma-localerc" > "$tmp_locale" || true
+    if [[ -s "$tmp_locale" ]] && ! cmp -s "$tmp_locale" /etc/locale.conf; then
+        sudo cp "$tmp_locale" /etc/locale.conf
+    fi
+    rm -f "$tmp_locale"
 fi
 
 echo "KDE Plasma 6 preferences applied."

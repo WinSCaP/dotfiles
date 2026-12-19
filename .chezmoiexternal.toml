@@ -1,3 +1,5 @@
+{{- $toolchains := get . "toolchains" | default dict -}}
+
 {{- if not (eq .chezmoi.os "windows") }}
 [".local/share/mc/skins/dracula.ini"]
     type = "file"
@@ -9,7 +11,7 @@
     url = "https://raw.githubusercontent.com/dracula/midnight-commander/master/skins/dracula256.ini"
     refreshPeriod = "168h"
 
-{{- if not .server }}
+{{- if and (not .server) (not .wsl) }}
 [".local/share/konsole/Dracula.colorscheme"]
     type = "file"
     url = "https://raw.githubusercontent.com/dracula/konsole/master/Dracula.colorscheme"
@@ -17,7 +19,7 @@
 {{- end }}
 {{- end }}
 
-{{- if not (eq .chezmoi.os "darwin") }}
+{{- if and (not (eq .chezmoi.os "darwin")) (get $toolchains "devops" | default false) }}
 [".local/bin/argocd"]
     type = "file"
 {{-   if eq .chezmoi.os "windows" }}

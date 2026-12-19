@@ -33,7 +33,7 @@ If you already have chezmoi installed:
 chezmoi init --apply WinSCaP
 ```
 
-During `chezmoi init`, `.chezmoi.toml.tmpl` detects your OS, Linux distribution, and WSL status, then prompts for optional toolchains (`php`, `rust`) on desktop hosts. Ubuntu and Debian hosts default to `server = true` and skip prompts and desktop packages.
+During `chezmoi init`, `.chezmoi.toml.tmpl` detects your OS, Linux distribution, and WSL status, then prompts for optional feature switches (`terminal`, `multimedia`, `desktop_apps`, `opensuse_extras`, `virtualization`) on Linux desktops and optional toolchains (`rust`, `devops`, `powershell`) on non-server hosts. Ubuntu and Debian hosts default to `server = true` and skip prompts and desktop packages; WSL hosts automatically skip GUI, KDE, and codec packages.
 
 ### Windows (PowerShell)
 
@@ -54,9 +54,9 @@ Bootstrap scripts self-elevate to install packages with Winget and Chocolatey, i
 
 Three root files control what lands on each machine:
 
-- **`.chezmoi.toml.tmpl`** detects `chezmoi.os`, `osRelease.id`, and WSL kernels (`microsoft` in kernel release). Ubuntu and Debian hosts automatically get `server = true`.
-- **`.chezmoiignore`** excludes Windows configs and `.bat`/`.ps1` scripts on Linux, excludes Unix shells and configs on Windows, and strips KDE, Konsole, Ghostty, and LazyVim plugin files when `server = true`.
-- **`.chezmoiexternal.toml`** fetches Dracula skins for Midnight Commander, the Dracula colorscheme for Konsole (desktop only), and the latest `argocd` CLI binary for Linux and Windows into `~/.local/bin/argocd`.
+- **`.chezmoi.toml.tmpl`** detects `chezmoi.os`, `osRelease.id`, and WSL kernels (`microsoft` in kernel release). Ubuntu and Debian hosts automatically get `server = true`, and desktop features (`terminal`, `multimedia`, `desktop_apps`, `opensuse_extras`, `virtualization`) and toolchains (`rust`, `devops`, `powershell`) are configured as opt-in switches.
+- **`.chezmoiignore`** excludes Windows configs and `.bat`/`.ps1` scripts on Linux, excludes Unix shells and configs on Windows, skips KDE/Konsole/Ghostty files on servers and WSL, and strips LazyVim plugin files when `server = true`.
+- **`.chezmoiexternal.toml`** fetches Dracula skins for Midnight Commander, the Dracula colorscheme for Konsole (Linux desktops only), and the latest `argocd` CLI binary into `~/.local/bin/argocd` when `toolchains.devops = true`.
 
 ---
 
@@ -148,25 +148,26 @@ The top status bar displays the session badge in purple (turning orange `PREFIX`
 
 ## Linux Bootstrap & KDE Plasma 6 Automation
 
-### Distro Bootstrap (`run_once_before_install-requirements.sh.tmpl`)
+### Distro Bootstrap (`run_onchange_before_install-requirements.sh.tmpl`)
 
-Installs the core CLI stack (`zsh`, `git`, `neovim`, `tmux`, `fzf`, `bat`, `ripgrep`, `curl`, `jq`, `unzip`, `mc`, `starship`) and adapts per distribution:
+Installs the core CLI stack (`zsh`, `git`, `neovim`, `tmux`, `fzf`, `bat`, `ripgrep`, `curl`, `jq`, `unzip`, `mc`, `starship`) across Fedora, Ubuntu/Debian, openSUSE, and Arch, then applies any enabled switches (and automatically re-runs when you toggle switches in `~/.config/chezmoi/chezmoi.toml`):
 
-- **Fedora:** Installs `gh`, `fd-find`, `zoxide`, `eza`, `lazygit` (via COPR if needed), `ShellCheck`, and on desktops adds RPM Fusion, multimedia codecs, Flathub, `ghostty`, `fira-code-fonts`, `nextcloud-client`, `thunderbird`, `vlc`, `freerdp`, and PowerShell.
-- **Ubuntu / Debian:** Installs packages via `apt`, configures the official GitHub CLI apt repo, falls back to the upstream installer for `zoxide`, and symlinks `batcat -> ~/.local/bin/bat` and `fdfind -> ~/.local/bin/fd`.
-- **openSUSE:** Installs the CLI suite via `zypper`, and on desktops installs `ghostty`, desktop apps, and multimedia/VS Code/FiraCode Nerd Font via `opi`.
-- **Arch:** Installs the core CLI suite via `pacman`.
-
-Switches your login shell to `zsh` automatically when needed.
+- **Core per distro:** Installs `gh`, `fd`, `zoxide`, `eza`, `lazygit`, `gnupg`, and `shellcheck` (with COPR/GitHub apt repo fallbacks and `batcat`/`fdfind` symlinks on Ubuntu/Debian), and sets `zsh` as your login shell.
+- **`features.terminal`:** Installs Ghostty and `FiraCode Nerd Font` (Linux desktops only).
+- **`features.multimedia`:** Installs RPM Fusion + `ffmpeg` + gstreamer codecs + VLC on Fedora, `opi codecs` + VLC on openSUSE, or `vlc`/`ffmpeg` on Ubuntu/Debian/Arch.
+- **`features.desktop_apps`:** Installs `thunderbird`, `nextcloud-client`/`nextcloud-desktop`, `freerdp`, `p7zip`/`unrar`, and configures Flathub.
+- **`features.opensuse_extras`:** Installs Microsoft Edge and VS Code via `opi` (openSUSE desktops only).
+- **`features.virtualization`:** Installs KVM, `libvirt`, and `virt-manager`, enables `libvirtd`, and adds your user to the `libvirt`/`kvm` groups.
+- **`toolchains.rust` / `toolchains.devops` / `toolchains.powershell`:** Installs `rustup`/`cargo` (in XDG paths), downloads `argocd` via `.chezmoiexternal.toml`, or installs `pwsh`.
 
 ### KDE Plasma 6 & 24-Hour Locale (`run_onchange_after_configure-kde.sh.tmpl`)
 
 On Linux desktops with KDE Plasma 6 (`kwriteconfig6`), chezmoi applies:
 
 - Automatic Light/Dark Breeze look-and-feel switching and `FiraCode Nerd Font Mono` fixed-width font.
-- Firefox as default browser, 15-minute lockscreen timeout, and NumLock enabled at startup.
+- Firefox as default browser (using a `~/.local/bin/qtpaths -> /usr/bin/qtpaths6` shim on Plasma 6 when Qt 5 `qtpaths` is absent), 15-minute lockscreen timeout, and NumLock enabled at startup.
 - 24-hour clock enforced across every Plasma digital clock applet (`use24hFormat=2`).
-- **English UI + 24-hour time everywhere:** `dot_config/environment.d/locale.conf`, `dot_config/plasma-localerc`, and `dot_zprofile.tmpl` set `LANG=en_US.UTF-8` with `LC_TIME=nl_NL.UTF-8` (or `C.UTF-8` on servers) and explicitly unset `LC_ALL` so 24-hour formatting is never overridden.
+- **English UI + 24-hour time everywhere:** `dot_config/environment.d/locale.conf`, `dot_config/plasma-localerc`, and `dot_zprofile.tmpl` set `LANG=en_US.UTF-8` with `LC_TIME=nl_NL.UTF-8` (or `C.UTF-8` on servers) and explicitly unset `LC_ALL` so 24-hour formatting is never overridden. Also syncs `/etc/locale.conf` whenever `plasma-localerc` changes.
 
 ---
 
@@ -200,6 +201,7 @@ On Linux desktops with KDE Plasma 6 (`kwriteconfig6`), chezmoi applies:
 
 ## Customization & Local Overrides
 
+- **Toggle features or toolchains:** Edit `[data.features]` or `[data.toolchains]` in `~/.config/chezmoi/chezmoi.toml` (or run `chezmoi init` to re-prompt), then run `chezmoi apply`. `run_onchange_before_install-requirements.sh.tmpl` automatically re-runs whenever switches change.
 - **Force desktop or server mode:** Edit `~/.config/chezmoi/chezmoi.toml` and set `server = true` or `server = false` under `[data]`, then run `chezmoi apply`.
 - **Automatic system upgrades:** Set `update = true` under `[data.automation]` in `~/.config/chezmoi/chezmoi.toml` to run distro package upgrades during `chezmoi apply`.
 - **Per-machine Zsh overrides:** Create `~/.config/zsh/local.zsh` (untracked by chezmoi); `dot_zshrc.tmpl` sources it automatically.
@@ -231,6 +233,8 @@ On Linux desktops with KDE Plasma 6 (`kwriteconfig6`), chezmoi applies:
 │   ├── vscode/                           # VS Code settings
 │   ├── windows_terminal/                 # Windows Terminal Dracula + FiraCode config
 │   └── zsh/                              # Zsh profile, rc, completions & nudges.zsh
-├── dot_local/share/konsole/              # Konsole Dracula profiles
+├── dot_local/
+│   ├── bin/symlink_qtpaths.tmpl          # Plasma 6 qtpaths -> qtpaths6 shim for xdg-mime
+│   └── share/konsole/                    # Konsole Dracula profiles
 └── run_*.{sh,ps1,bat}.tmpl               # Linux/KDE/Windows bootstrap & sync scripts
 ```

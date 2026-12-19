@@ -1,0 +1,424 @@
+{{- if eq .chezmoi.os "linux" -}}
+{{- $osId := get .chezmoi.osRelease "id" | default "" -}}
+{{- $features := get . "features" | default dict -}}
+{{- $toolchains := get . "toolchains" | default dict -}}
+{{- $isDesktop := and (not .server) (not .wsl) -}}
+{{- $featTerminal := and $isDesktop (get $features "terminal" | default false) -}}
+{{- $featMultimedia := and $isDesktop (get $features "multimedia" | default false) -}}
+{{- $featDesktopApps := and $isDesktop (get $features "desktop_apps" | default false) -}}
+{{- $featOpenSuseExtras := and $isDesktop (get $features "opensuse_extras" | default false) -}}
+{{- $featVirtualization := get $features "virtualization" | default false -}}
+{{- $tcRust := get $toolchains "rust" | default false -}}
+{{- $tcPowershell := get $toolchains "powershell" | default false -}}
+#!/usr/bin/env bash
+
+set -eufo pipefail
+
+# Ensure XDG and local bin directories exist
+export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
+export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
+export XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+export XDG_STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}"
+
+mkdir -p "$HOME/.local/bin" "$XDG_CACHE_HOME/zsh" "$XDG_STATE_HOME/zsh"
+[[ ":$PATH:" == *":$HOME/.local/bin:"* ]] || export PATH="$HOME/.local/bin:$PATH"
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+# Core CLI toolset (shared across all Linux distros, servers, and WSL)
+packages=(
+    zsh
+    git
+    neovim
+    tmux
+    fzf
+    bat
+    ripgrep
+    curl
+    jq
+    unzip
+    mc
+)
+
+{{- if eq $osId "fedora" }}
+packages+=(
+    gh
+    fd-find
+    zoxide
+    gnupg2
+    ShellCheck
+)
+{{- if $featDesktopApps }}
+packages+=(
+    freerdp
+    nextcloud-client
+    thunderbird
+    p7zip
+    p7zip-plugins
+    unrar
+)
+{{- end }}
+{{- if $featMultimedia }}
+packages+=(
+    vlc
+)
+{{- end }}
+{{- if $featVirtualization }}
+packages+=(
+    qemu-kvm
+    libvirt
+    virt-install
+    virt-manager
+    libvirt-daemon-config-network
+    bridge-utils
+)
+{{- end }}
+
+{{- if $featMultimedia }}
+if ! rpm -q rpmfusion-free-release >/dev/null 2>&1 || ! rpm -q rpmfusion-nonfree-release >/dev/null 2>&1; then
+    fedora_ver="$(rpm -E %fedora)"
+    sudo dnf install -y \
+        "https://download1.rpmfusion.org/free/fedora/rpmfusion-free-release-${fedora_ver}.noarch.rpm" \
+        "https://download1.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-${fedora_ver}.noarch.rpm" || true
+fi
+{{- end }}
+
+sudo dnf install -y --skip-unavailable "${packages[@]}"
+
+# Companion CLI tools (eza + lazygit)
+if ! have eza; then
+    sudo dnf install -y eza || echo "Note: eza not available in default Fedora repos"
+fi
+if ! have lazygit; then
+    if ! sudo dnf install -y lazygit; then
+        sudo dnf install -y dnf-plugins-core || true
+        sudo dnf copr enable -y atim/lazygit && sudo dnf install -y lazygit \
+            || echo "Note: lazygit not installed (COPR atim/lazygit unavailable)"
+    fi
+fi
+
+{{- if $featMultimedia }}
+if rpm -q ffmpeg-free >/dev/null 2>&1; then
+    sudo dnf swap -y 'ffmpeg-free' 'ffmpeg' --allowerasing || true
+fi
+sudo dnf group install -y multimedia || true
+sudo dnf install -y --skip-unavailable \
+    gstreamer1-plugins-good-extras \
+    gstreamer1-plugins-ugly \
+    gstreamer1-plugin-openh264 \
+    libavcodec-freeworld \
+    libheif-freeworld || true
+{{- end }}
+
+{{- if $featDesktopApps }}
+if have flatpak; then
+    sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
+fi
+{{- end }}
+
+{{- if $featTerminal }}
+if ! have ghostty; then
+    if ! sudo dnf install -y ghostty; then
+        sudo dnf install -y dnf-plugins-core || true
+        sudo dnf copr enable -y scottames/ghostty && sudo dnf install -y ghostty \
+            || echo "Note: ghostty not installed (COPR scottames/ghostty unavailable)"
+    fi
+fi
+{{- end }}
+
+{{- if $tcPowershell }}
+if ! have pwsh; then
+    ms_rpm="$(mktemp --suffix=.rpm)"
+    if curl -fsSL -o "$ms_rpm" https://packages.microsoft.com/config/rhel/9/packages-microsoft-prod.rpm; then
+        sudo rpm -Uvh --replacepkgs "$ms_rpm" || true
+        sudo dnf install -y powershell || true
+    fi
+    rm -f "$ms_rpm"
+fi
+{{- end }}
+
+{{- else if eq $osId "ubuntu" "debian" }}
+export DEBIAN_FRONTEND=noninteractive
+packages+=(
+    fd-find
+    gnupg
+    ca-certificates
+    shellcheck
+)
+{{- if $featDesktopApps }}
+packages+=(
+    freerdp2-x11
+    nextcloud-desktop
+    thunderbird
+    p7zip-full
+)
+{{- end }}
+{{- if $featMultimedia }}
+packages+=(
+    vlc
+    ffmpeg
+)
+{{- end }}
+{{- if $featVirtualization }}
+packages+=(
+    qemu-kvm
+    libvirt-daemon-system
+    libvirt-clients
+    bridge-utils
+    virt-manager
+)
+{{- end }}
+
+sudo apt-get update
+sudo apt-get install -y "${packages[@]}"
+
+# Optional newer CLI packages (availability depends on Ubuntu/Debian release)
+for opt_pkg in zoxide eza lazygit; do
+    if ! have "$opt_pkg"; then
+        sudo apt-get install -y "$opt_pkg" 2>/dev/null || echo "Note: $opt_pkg not in apt repos for this release"
+    fi
+done
+
+# Fallback installer for zoxide on older Ubuntu LTS releases
+if ! have zoxide; then
+    curl -fsSL https://raw.githubusercontent.com/ajeetdsouza/zoxide/main/install.sh | sh || true
+fi
+
+# Official GitHub CLI apt repo (Ubuntu's archive version is often too old)
+if ! have gh || [[ "$(gh --version | head -n1)" == *" 2.4"[0-6]* ]]; then
+    sudo mkdir -p -m 755 /etc/apt/keyrings
+    curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
+        | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg >/dev/null
+    sudo chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
+        | sudo tee /etc/apt/sources.list.d/github-cli.list >/dev/null
+    sudo apt-get update
+    sudo apt-get install -y gh
+fi
+
+# Ubuntu/Debian rename bat -> batcat and fd -> fdfind; expose standard names in ~/.local/bin
+if have batcat && ! have bat; then
+    ln -sfn "$(command -v batcat)" "$HOME/.local/bin/bat"
+fi
+if have fdfind && ! have fd; then
+    ln -sfn "$(command -v fdfind)" "$HOME/.local/bin/fd"
+fi
+
+{{- if $featDesktopApps }}
+if have flatpak; then
+    sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
+fi
+{{- end }}
+
+{{- if $featTerminal }}
+if ! have ghostty; then
+    echo "Note: ghostty is not in default apt repos; install manually if desired."
+fi
+{{- end }}
+
+{{- if $tcPowershell }}
+if ! have pwsh; then
+    # shellcheck disable=SC1091
+    source /etc/os-release
+    ms_deb="$(mktemp --suffix=.deb)"
+    if curl -fsSL -o "$ms_deb" "https://packages.microsoft.com/config/${ID}/${VERSION_ID}/packages-microsoft-prod.deb"; then
+        sudo dpkg -i "$ms_deb" || true
+        sudo apt-get update
+        sudo apt-get install -y powershell || true
+    else
+        echo "Note: Microsoft PowerShell repo not available for ${ID} ${VERSION_ID}"
+    fi
+    rm -f "$ms_deb"
+fi
+{{- end }}
+
+{{- else if eq $osId "opensuse-tumbleweed" "opensuse-slowroll" "opensuse-leap" }}
+packages+=(
+    gh
+    fd
+    zoxide
+    eza
+    lazygit
+    gpg2
+    ShellCheck
+)
+{{- if or $featMultimedia $featOpenSuseExtras $featTerminal }}
+packages+=(
+    opi
+)
+{{- end }}
+{{- if $featDesktopApps }}
+packages+=(
+    freerdp
+    nextcloud-desktop
+    MozillaThunderbird
+    p7zip
+)
+{{- end }}
+{{- if $featMultimedia }}
+packages+=(
+    vlc
+)
+{{- end }}
+{{- if $featVirtualization }}
+packages+=(
+    qemu-kvm
+    libvirt
+    virt-manager
+    virt-install
+)
+{{- end }}
+
+sudo zypper --non-interactive install --no-recommends "${packages[@]}"
+
+{{- if $featTerminal }}
+if ! have ghostty; then
+    sudo zypper --non-interactive install --no-recommends ghostty \
+        || echo "Note: ghostty not available in configured zypper repos"
+fi
+if have opi && ! fc-list : family 2>/dev/null | grep -qi "FiraCode Nerd Font"; then
+    sudo opi nerd-fonts-firacode -n || true
+fi
+{{- end }}
+
+{{- if $featMultimedia }}
+if have opi; then
+    sudo opi codecs -n || true
+fi
+{{- end }}
+
+{{- if $featDesktopApps }}
+if have flatpak; then
+    sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
+fi
+{{- end }}
+
+{{- if $featOpenSuseExtras }}
+if have opi; then
+    sudo opi msedge -n || true
+    sudo opi vscode -n || true
+fi
+{{- end }}
+
+{{- if $tcPowershell }}
+if ! have pwsh; then
+    echo "Note: PowerShell (pwsh) is not in default openSUSE repos; install from GitHub releases if needed."
+fi
+{{- end }}
+
+{{- else if eq $osId "arch" }}
+packages+=(
+    gh
+    fd
+    zoxide
+    eza
+    lazygit
+    gnupg
+    shellcheck
+)
+{{- if $featTerminal }}
+packages+=(
+    ghostty
+    ttf-firacode-nerd
+)
+{{- end }}
+{{- if $featDesktopApps }}
+packages+=(
+    freerdp
+    nextcloud-client
+    thunderbird
+    p7zip
+    unrar
+)
+{{- end }}
+{{- if $featMultimedia }}
+packages+=(
+    vlc
+    ffmpeg
+)
+{{- end }}
+{{- if $featVirtualization }}
+packages+=(
+    qemu-full
+    libvirt
+    virt-manager
+    dnsmasq
+    edk2-ovmf
+)
+{{- end }}
+sudo pacman -Syu --noconfirm --needed "${packages[@]}"
+
+{{- if $featDesktopApps }}
+if have flatpak; then
+    sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
+fi
+{{- end }}
+
+{{- if $tcPowershell }}
+if ! have pwsh; then
+    echo "Note: PowerShell (pwsh) is in the AUR (powershell-bin); install with an AUR helper if needed."
+fi
+{{- end }}
+
+{{- else }}
+echo "Unsupported distro ({{ $osId }}). Install packages manually."
+exit 1
+{{- end }}
+
+{{- if $featTerminal }}
+# Ensure FiraCode Nerd Font is installed for Ghostty, Konsole, and KDE
+if ! fc-list : family 2>/dev/null | grep -qi "FiraCode Nerd Font"; then
+    font_dir="$XDG_DATA_HOME/fonts/FiraCodeNerdFont"
+    font_zip="$(mktemp --suffix=.zip)"
+    if curl -fsSL -o "$font_zip" "https://github.com/ryanoasis/nerd-fonts/releases/latest/download/FiraCode.zip"; then
+        mkdir -p "$font_dir"
+        unzip -oq "$font_zip" '*.ttf' -d "$font_dir"
+        if have fc-cache; then
+            fc-cache -f "$XDG_DATA_HOME/fonts" || true
+        fi
+    else
+        echo "Note: failed to download FiraCode Nerd Font"
+    fi
+    rm -f "$font_zip"
+fi
+{{- end }}
+
+{{- if $featVirtualization }}
+# Enable libvirtd and grant user access to libvirt/kvm groups
+if systemctl list-unit-files libvirtd.service >/dev/null 2>&1; then
+    sudo systemctl enable --now libvirtd || true
+fi
+for grp in libvirt kvm; do
+    if getent group "$grp" >/dev/null 2>&1 && ! id -nG "$USER" | grep -qw "$grp"; then
+        sudo usermod -aG "$grp" "$USER" || true
+    fi
+done
+{{- end }}
+
+{{- if $tcRust }}
+# Install Rust toolchain (rustup + cargo) respecting XDG directories
+export RUSTUP_HOME="${RUSTUP_HOME:-$XDG_DATA_HOME/rustup}"
+export CARGO_HOME="${CARGO_HOME:-$XDG_DATA_HOME/cargo}"
+if ! have rustup && [[ ! -x "$CARGO_HOME/bin/rustup" ]]; then
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+        | sh -s -- -y --no-modify-path
+fi
+{{- end }}
+
+# Install Starship prompt into ~/.local/bin if not already installed
+if ! have starship && [[ ! -x "$HOME/.local/bin/starship" ]]; then
+    curl -fsSL https://starship.rs/install.sh | sh -s -- -y -b "$HOME/.local/bin"
+fi
+
+# Set zsh as the login shell if needed
+if have zsh; then
+    zsh_path="$(command -v zsh)"
+    current_shell="$(getent passwd "$USER" | cut -d: -f7 || true)"
+    if [[ "$current_shell" != "$zsh_path" ]]; then
+        echo "Setting default shell to $zsh_path..."
+        chsh -s "$zsh_path" || echo "Run manually: chsh -s $zsh_path"
+    fi
+fi
+
+echo "Bootstrap complete ({{ $osId }}, server={{ .server }}, wsl={{ .wsl }})."
+{{- end -}}
