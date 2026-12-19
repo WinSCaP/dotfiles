@@ -35,6 +35,20 @@ chezmoi init --apply WinSCaP
 
 During `chezmoi init`, `.chezmoi.toml.tmpl` detects your OS, Linux distribution, and WSL status, then prompts for optional feature switches (`terminal`, `multimedia`, `desktop_apps`, `opensuse_extras`, `virtualization`) on Linux desktops and optional toolchains (`rust`, `devops`, `powershell`) on non-server hosts. Ubuntu and Debian hosts default to `server = true` and skip prompts and desktop packages; WSL hosts automatically skip GUI, KDE, and codec packages.
 
+### Updating an Existing Machine
+
+Pull the latest fixes from GitHub, refresh `.chezmoi.toml` for any new switches, apply changes, and reload Zsh:
+
+```bash
+chezmoi update --init && exec zsh
+```
+
+To pull and apply config fixes only (e.g. `nudges.zsh` or shell/editor configs) without running package scripts:
+
+```bash
+chezmoi update --init --exclude=scripts && exec zsh
+```
+
 ### Windows (PowerShell)
 
 ```powershell
