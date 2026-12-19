@@ -1,3 +1,8 @@
+# Repository documentation (never deploy to $HOME)
+README.md
+docs
+docs/**
+
 {{- if ne .chezmoi.os "windows" }}
 .config/notepad++
 .config/notepad++/**
