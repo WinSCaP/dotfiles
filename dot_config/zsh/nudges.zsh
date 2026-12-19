@@ -42,27 +42,31 @@ _nudge() {
 }
 
 # Legacy -> modern wrappers (run the real original command afterwards)
-cat() {
+# Clear any distro-provided aliases (e.g. Fedora's colorgrep/colorls/vi) and
+# use `function <name>` so zsh never expands aliases while parsing headers.
+unalias cat grep find ls vim vi nano cd git 2>/dev/null || true
+
+function cat {
     _nudge bat "try: bat <file>  (or bat -p for plain, bat -l json for syntax)"
     command cat "$@"
 }
 
-grep() {
+function grep {
     _nudge rg "try: rg '<pattern>'  (rg -i case-insensitive, rg -t py filetype)"
     command grep --color=auto "$@"
 }
 
-find() {
+function find {
     _nudge fd "try: fd <name>  (fd -e conf by ext, fd -t d dirs only)"
     command find "$@"
 }
 
-ls() {
+function ls {
     _nudge eza "try: eza --icons --group-directories-first  (eza -la --git, eza --tree -L 2)"
     command ls --color=auto "$@"
 }
 
-vim() {
+function vim {
     _nudge nvim "try: nvim <file>  (Space opens which-key on desktop)"
     if (( $+commands[vim] )); then
         command vim "$@"
@@ -71,7 +75,7 @@ vim() {
     fi
 }
 
-vi() {
+function vi {
     _nudge nvim "try: nvim <file>"
     if (( $+commands[vi] )); then
         command vi "$@"
@@ -80,7 +84,7 @@ vi() {
     fi
 }
 
-nano() {
+function nano {
     _nudge nvim "try: nvim <file>  (i=insert, Esc=normal, :wq=save & quit)"
     if (( $+commands[nano] )); then
         command nano "$@"
@@ -90,7 +94,7 @@ nano() {
 }
 
 # Smart cd nudge: triggers on directory arguments (skips bare cd, cd -, cd ., cd .., cd ~)
-cd() {
+function cd {
     if [[ $# -eq 1 && "$1" != "." && "$1" != ".." && "$1" != "-" && "$1" != "~" ]]; then
         _nudge zoxide "try: z <partial-name>  or  zi (interactive fzf directory jump)"
     fi
@@ -98,7 +102,7 @@ cd() {
 }
 
 # Smart git nudge: only triggers when cloning a GitHub URL
-git() {
+function git {
     if [[ "${1:-}" == "clone" && "${2:-}" == *github.com* ]]; then
         _nudge gh "try: gh repo clone owner/repo  (also: gh pr list, gh status, lazygit)"
     fi
